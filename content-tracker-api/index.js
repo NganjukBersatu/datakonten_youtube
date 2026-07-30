@@ -1,3 +1,4 @@
+require('dotenv').config()
 const express = require('express');
 const cors = require('cors');
 const { google } = require('googleapis');
@@ -7,8 +8,8 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const SPREADSHEET_ID = '1w_iloJ6JYCSoDw4InPsiEXr6y6-szRrZgXc-BPQsDH0';
-const SHEET_NAME = 'Videos';
+const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
+const SHEET_NAME = process.env.SHEET_NAME;
 
 const auth = new google.auth.GoogleAuth({
   credentials,

@@ -157,11 +157,7 @@ code {
 }
 
 #app {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
+  width: 100%;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -173,7 +169,7 @@ code {
   flex-direction: column;
   gap: 25px;
   place-content: center;
-  place-items: center;
+  place-items: strecth;
   flex-grow: 1;
 
   @media (max-width: 1024px) {
