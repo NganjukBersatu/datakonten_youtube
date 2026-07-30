@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+content-tracker-api/node_modules/
+content-tracker-app/node_modules/
+
+# Credentials - JANGAN PERNAH UPLOAD INI
+content-tracker-api/credentials*.json
+
+# Environment files
+.env
+
+# Build output
+content-tracker-app/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
