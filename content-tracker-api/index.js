@@ -52,7 +52,7 @@ app.get('/videos', async (req, res) => {
 // POST - tambah data baru
 app.post('/videos', async (req, res) => {
   try {
-    const { judulKonten, kategori, status, penanggungJawab, tanggalRencanaUpload, tanggalUpload, linkVideo, catatan } = req.body;
+    const { judulKonten, kategori, status, penanggungJawab, tanggalRencanaUpload, tanggalUpload, linkVideo, catatan, script, durasi, talent } = req.body;
 
     const existing = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
@@ -86,6 +86,9 @@ app.post('/videos', async (req, res) => {
           tanggalUpload,
           linkVideo,
           catatan,
+          script || '',
+          durasi || '',
+          talent || '',
         ]],
       },
     });
@@ -101,7 +104,11 @@ app.post('/videos', async (req, res) => {
 app.put('/videos/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { judulKonten, kategori, status, penanggungJawab, tanggalRencanaUpload, tanggalUpload, linkVideo, catatan } = req.body;
+    const {
+      judulKonten, kategori, status, penanggungJawab,
+      tanggalRencanaUpload, tanggalUpload, linkVideo, catatan,
+      script, durasi, talent
+    } = req.body;
 
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
@@ -118,7 +125,7 @@ app.put('/videos/:id', async (req, res) => {
 
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ID,
-      range: `${SHEET_NAME}!A${sheetRowNumber}:I${sheetRowNumber}`,
+      range: `${SHEET_NAME}!A${sheetRowNumber}:L${sheetRowNumber}`,
       valueInputOption: 'USER_ENTERED',
       resource: {
         values: [[
@@ -131,6 +138,9 @@ app.put('/videos/:id', async (req, res) => {
           tanggalUpload,
           linkVideo,
           catatan,
+          script,
+          durasi,
+          talent,
         ]],
       },
     });
