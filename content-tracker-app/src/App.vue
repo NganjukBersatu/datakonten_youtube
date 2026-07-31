@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 
 const API_URL = 'http://localhost:3000/videos'
 
@@ -7,6 +7,16 @@ const contents = ref([])
 const isEditing = ref(false)
 const editingId = ref(null)
 const pencarian = ref('')
+const toast = ref({ show: false, message: '', type: 'success' })
+const tersinkron = ref(true)
+let pollTimer = null
+
+function tampilkanToast(message, type = 'success') {
+  toast.value = { show: true, message, type }
+  setTimeout(() => {
+    toast.value.show = false
+  }, 3000)
+}
 
 const emptyForm = {
   judulKonten: '',
@@ -28,24 +38,28 @@ async function fetchData() {
 }
 
 async function submitForm() {
-  if (isEditing.value) {
-    // Mode edit: kirim PUT
-    await fetch(`${API_URL}/${editingId.value}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value)
-    })
-  } else {
-    // Mode tambah baru: kirim POST
-    await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value)
-    })
-  }
+  try {
+    if (isEditing.value) {
+      await fetch(`${API_URL}/${editingId.value}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form.value)
+      })
+      tampilkanToast('Konten berhasil diupdate')
+    } else {
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form.value)
+      })
+      tampilkanToast('Konten berhasil ditambahkan')
+    }
 
-  cancelEdit()
-  fetchData()
+    cancelEdit()
+    fetchData()
+  } catch (error) {
+    tampilkanToast('Gagal menyimpan konten', 'error')
+  }
 }
 
 function startEdit(item) {
@@ -74,13 +88,40 @@ async function deleteItem(id) {
   const konfirmasi = confirm('Yakin mau hapus data ini?')
   if (!konfirmasi) return
 
-  await fetch(`${API_URL}/${id}`, { method: 'DELETE' })
-  fetchData()
+  try {
+    await fetch(`${API_URL}/${id}`, { method: 'DELETE' })
+    tampilkanToast('Konten berhasil dihapus')
+    fetchData()
+  } catch (error) {
+    tampilkanToast('Gagal menghapus konten', 'error')
+  }
 }
 
-onMounted(() => {
-  fetchData()
+onMounted(async () => {
+  await fetchData()
+  pollTimer = setInterval(cekPembaruan, 8000)
 })
+
+onUnmounted(() => {
+  if (pollTimer) clearInterval(pollTimer)
+})
+
+async function cekPembaruan() {
+  try {
+    const response = await fetch(API_URL)
+    const data = await response.json()
+    if (JSON.stringify(data) !== JSON.stringify(contents.value)) {
+      tersinkron.value = false
+    }
+  } catch (e) {
+    // diamkan, coba lagi di pengecekan berikutnya
+  }
+}
+
+async function sinkronkan() {
+  await fetchData()
+  tersinkron.value = true
+}
 
 // --- Tambahan khusus tampilan (tidak mengubah logic di atas) ---
 const kontenTersaring = computed(() =>
@@ -107,15 +148,23 @@ function kelasBadge(status) {
 
 <template>
   <div class="shell">
+  <transition name="toast-fade">
+      <div v-if="toast.show" class="toast" :class="toast.type">
+        {{ toast.message }}
+      </div>
+    </transition>
     <div class="topbar">
       <div class="brand">
         <span class="brand-icon">&#9654;</span>
         <div>
-          <h1>Data Konten YouTube</h1>
-          <p class="subtitle">Sinkron otomatis dua arah dengan Google Spreadsheet</p>
+         <h1>Data Konten <span class="highlight">YouTube</span></h1>
+         <p class="subtitle">Klik "Sinkronkan" untuk menampilkan data terbaru dari spreadsheet</p>
         </div>
       </div>
-      <div class="sync-pill"><span class="blip"></span> Tersinkron</div>
+     <button class="sync-pill" :class="{ pending: !tersinkron }" @click="sinkronkan">
+  <span class="blip"></span>
+  {{ tersinkron ? 'Tersinkron' : 'Data baru — Sinkronkan' }}
+</button>
     </div>
 
     <div class="stats">
@@ -135,60 +184,8 @@ function kelasBadge(status) {
         <div class="label">Selesai</div>
         <div class="value brand">{{ hitungStatus('Selesai') }}</div>
       </div>
-    </div>
-
-    <div class="layout">
-      <!-- FORM -->
-      <div class="card form-card">
-        <div class="card-head">
-          <h2>{{ isEditing ? 'Edit Konten' : 'Tambah Konten Baru' }}</h2>
-        </div>
-        <form class="card-body" @submit.prevent="submitForm">
-          <div class="field">
-            <label>Judul Konten</label>
-            <input v-model="form.judulKonten" placeholder="Judul Konten" required />
-          </div>
-          <div class="field">
-            <label>Kategori</label>
-            <input v-model="form.kategori" placeholder="Kategori" required />
-          </div>
-          <div class="field">
-            <label>Status</label>
-            <select v-model="form.status">
-              <option>Ide</option>
-              <option>Draft</option>
-              <option>Syuting</option>
-              <option>Editing</option>
-              <option>Selesai</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Penanggung Jawab</label>
-            <input v-model="form.penanggungJawab" placeholder="Penanggung Jawab" required />
-          </div>
-          <div class="field">
-            <label>Tanggal Rencana Upload</label>
-            <input v-model="form.tanggalRencanaUpload" type="date" />
-          </div>
-          <div class="field">
-            <label>Tanggal Upload</label>
-            <input v-model="form.tanggalUpload" type="date" />
-          </div>
-          <div class="field">
-            <label>Link Video</label>
-            <input v-model="form.linkVideo" placeholder="Link Video" />
-          </div>
-          <div class="field">
-            <label>Catatan</label>
-            <input v-model="form.catatan" placeholder="Catatan" />
-          </div>
-
-          <div class="btn-row">
-            <button type="submit" class="btn btn-primary">{{ isEditing ? 'Update' : 'Simpan' }}</button>
-            <button type="button" class="btn btn-ghost" v-if="isEditing" @click="cancelEdit">Batal</button>
-          </div>
-        </form>
       </div>
+    
 
       <!-- TABLE -->
       <div class="card">
@@ -209,8 +206,7 @@ function kelasBadge(status) {
                 <th>Rencana</th>
                 <th>Upload</th>
                 <th>Link</th>
-                <th>Catatan</th>
-                <th class="sticky-col">Aksi</th>
+                <th>Catatan</th>                
               </tr>
             </thead>
             <tbody>
@@ -231,21 +227,14 @@ function kelasBadge(status) {
                   <span v-else class="none">—</span>
                 </td>
                 <td class="note-cell" :title="item.Catatan">{{ item.Catatan }}</td>
-                <td class="sticky-col">
-                  <div class="actions">
-                    <div class="icon-btn" @click="startEdit(item)" title="Edit">&#9998;</div>
-                    <div class="icon-btn danger" @click="deleteItem(item.ID)" title="Hapus">&#128465;</div>
-                  </div>
-                </td>
               </tr>
               <tr v-if="kontenTersaring.length === 0">
-                <td colspan="9" class="empty-row">Belum ada data yang cocok.</td>
+                <td colspan="8" class="empty-row">Belum ada data yang cocok.</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
-    </div>
   </div>
 </template>
 
@@ -262,35 +251,79 @@ function kelasBadge(status) {
   --radius: 14px;
   --shadow: 0 1px 2px rgba(20,20,43,.04), 0 6px 20px rgba(20,20,43,.06);
 
-  max-width: 1180px;
-  margin: 0 auto;
+  max-width: 100vw;
+  width: 100vw;
+  margin-left: calc(-50vw + 50%);
+  margin-right: calc(-50vw + 50%);
+  box-sizing: border-box;
   padding: 32px 24px 64px;
   font-family: 'Inter', system-ui, sans-serif;
   color: var(--ink);
   background: var(--bg);
 }
 
-.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px; flex-wrap: wrap; gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 3px solid transparent;
+  border-image: linear-gradient(90deg, #E11D2E, #E11D2E33) 1;
+}
+
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-icon {
   width: 38px; height: 38px; border-radius: 10px;
-  background: linear-gradient(135deg, var(--brand), #7C6FF0);
+  background: #E11D2E;
   color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px;
+  padding-left: 2px;
 }
 h1 { font-size: 21px; font-weight: 700; margin: 0; }
+h1 .highlight { color: #E11D2E; }
 .subtitle { color: var(--ink-soft); font-size: 13px; margin: 2px 0 0; }
 .sync-pill {
-  display: flex; align-items: center; gap: 8px; background: var(--surface);
-  border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px;
-  font-size: 12.5px; color: var(--ink-soft); box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  transition: background .15s, border-color .15s;
 }
+.sync-pill:hover { border-color: var(--brand); }
+.sync-pill .blip {
+  width: 8px; height: 8px; border-radius: 50%; background: #22C55E; flex-shrink: 0;
+}
+.sync-pill.pending {
+  border-color: #F5A623; color: #B4720A; background: #FFF8ED;
+}
+.sync-pill.pending .blip {
+  background: #F5A623;
+  box-shadow: 0 0 0 3px rgba(245,166,35,.25);
+  animation: pulse 1.4s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(245,166,35,.25); }
+  50% { box-shadow: 0 0 0 6px rgba(245,166,35,.12); }
+}
+
 .blip { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
 .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
 .stat-card .label { font-size: 12px; color: var(--ink-soft); font-weight: 500; }
 .stat-card .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
-.stat-card .value.brand { color: var(--brand); }
+.stat-card .value.brand { color: #1E9E5A; }
 
 .layout { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
@@ -307,8 +340,8 @@ h1 { font-size: 21px; font-weight: 700; margin: 0; }
 
 .btn-row { display: flex; gap: 10px; margin-top: 6px; }
 .btn { flex: 1; padding: 9px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; border: 1px solid transparent; cursor: pointer; }
-.btn-primary { background: var(--brand); color: #fff; }
-.btn-primary:hover { background: var(--brand-hover); }
+.btn-primary { background: #E11D2E; color: #fff; }
+.btn-primary:hover { background: #C11726; }
 .btn-ghost { background: #fff; color: var(--ink-soft); border-color: var(--line); }
 
 .search { background: #FBFBFC; border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; }
@@ -351,4 +384,28 @@ tbody tr:hover { background: #FAFAFC; }
 }
 thead th.sticky-col { background: var(--surface); z-index: 2; }
 tbody tr:hover .sticky-col { background: #FAFAFC; }
+
+.toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  background: var(--ink);
+  color: white;
+  padding: 12px 20px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  z-index: 1000;
+}
+.toast.success { background: #16803C; }
+.toast.error { background: #C0392B; }
+
+.toast-fade-enter-active, .toast-fade-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.toast-fade-enter-from, .toast-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
 </style>
